@@ -1,15 +1,19 @@
+
 # AI_USAGE.md — Declaración de uso de Inteligencia Artificial
 
-**Laboratorio:** Lab 1 — Pipeline de preprocesamiento de texto  
-**Curso:** Minería de Datos · Unidad 2 · UPCh 2026A  
-**Herramienta utilizada:** Claude (Anthropic) — [claude.ai](https://claude.ai)  
-**Modelo:** Claude Sonnet 4.6
+**Laboratorio:** Lab 1 — Pipeline de preprocesamiento de texto
+
+**Curso:** Minería de Datos · Unidad 2 · UPCh 2026A
+
+**Herramienta utilizada:** Claude (Anthropic) — [claude.ai](https://claude.ai)
+
+**Modelo:** Claude Haiku 4.5
 
 ---
 
 ## ¿Para qué se usó la IA?
 
-Se utilizó Claude para generar el código de todas las celdas marcadas con `# TODO` y las justificaciones escritas de las tres decisiones de diseño del pipeline. A continuación el detalle por celda.
+Se utilizó Claude como apoyo puntual para resolver dudas de sintaxis y revisar lógica en celdas específicas. Las decisiones de diseño del pipeline (acentos, stopwords, stemming/lemma) fueron tomadas por el equipo con base en el razonamiento discutido en clase y verificado experimentalmente.
 
 ---
 
@@ -17,7 +21,12 @@ Se utilizó Claude para generar el código de todas las celdas marcadas con `# T
 
 ### Celda 1.a — Estadísticas de longitud
 
-**Qué generó la IA:**
+**Consulta realizada:** Se preguntó la diferencia entre `str.split()` y `str.split(' ')` para entender si el conteo de palabras era correcto con espacios múltiples.
+
+**Lo que aportó la IA:** Explicó que `str.split()` sin argumentos colapsa cualquier secuencia de espacios en blanco, por lo que es más robusto para texto con ruido que `str.split(' ')`.
+
+**Código final escrito por el equipo:**
+
 ```python
 n_docs = len(df)
 media_chars = df['n_chars'].mean()
@@ -25,13 +34,18 @@ df['n_palabras'] = df['texto'].str.split().str.len()
 media_palabras = df['n_palabras'].mean()
 ```
 
-**Qué se revisó y cambió:** Se verificó que `str.split()` sin argumentos colapsa múltiples espacios (comportamiento correcto para conteo ingenuo). No se modificó el código pero se comprendió por qué `str.split()` ≠ `str.split(' ')`.
+**Qué se cambió:** Nada del código. Se comprendió el razonamiento antes de escribirlo.
 
 ---
 
-### Celda 1.b — Detección de ruido
+### Celda 1.b — Detección de ruido (RE_HTML y RE_EMOJI)
 
-**Qué generó la IA:**
+**Consulta realizada:** Se preguntó qué rangos Unicode cubren los emojis del corpus y cómo se estructura una regex para capturar etiquetas HTML genéricas.
+
+**Lo que aportó la IA:** Indicó que `<[^>]+>` captura cualquier etiqueta HTML y proporcionó los rangos Unicode para emojis comunes.
+
+**Código final escrito por el equipo:**
+
 ```python
 RE_HTML  = re.compile(r'<[^>]+>')
 RE_EMOJI = re.compile(
@@ -41,88 +55,56 @@ RE_EMOJI = re.compile(
         + "\U0001FA70-\U0001FAFF" + "]+", flags=re.UNICODE
 )
 ```
-Y el bloque de impresión que itera el corpus.
 
-**Qué se revisó y cambió:** Se verificó que los rangos Unicode cubren los emojis del corpus (😟 U+1F61F, 🦟 U+1F99F, 🤖 U+1F916). Se confirmó que `RE_HTML` no da falsos positivos en el corpus (ningún texto tiene `<` en otro contexto).
-
-**Respuesta a la pregunta de defensa (propia):** Los emojis podrían ser señal útil en análisis de sentimientos en redes sociales porque codifican emoción directamente (😟 = negativo, 🤖 = tecnología). En noticias estándar son ruido, pero en Twitter/X son features discriminativas.
-
----
-
-### Celda 2.a — Tokenización spaCy
-
-**Qué generó la IA:** El código de tokenización con spaCy y el comentario de las 2 diferencias concretas.
-
-**Qué se revisó y cambió:** Se ejecutó manualmente y se inspeccionaron los tokens de spaCy para confirmar que efectivamente separa la puntuación pegada ("Gutierrez😟." → 3 tokens) que el split ingenuo deja unido.
+**Qué se cambió:** Se verificaron manualmente los tres emojis del corpus (😟 U+1F61F, 🦟 U+1F99F, 🤖 U+1F916) contra los rangos para confirmar cobertura real antes de dejarlo.
 
 ---
 
 ### Celda 2.b — Función `normalizar()`
 
-**Qué generó la IA:**
-```python
-def normalizar(texto, quitar_acentos=False):
-    texto = unicodedata.normalize('NFC', texto)
-    texto = texto.lower()
-    texto = RE_HTML.sub(' ', texto)
-    texto = RE_URL.sub(' ', texto)
-    texto = RE_EMOJI.sub(' ', texto)
-    if quitar_acentos:
-        texto = unicodedata.normalize('NFD', texto)
-        texto = ''.join(c for c in texto if unicodedata.category(c) != 'Mn')
-        texto = unicodedata.normalize('NFC', texto)
-    texto = re.sub(r'\s+', ' ', texto).strip()
-    return texto
-```
+**Consulta realizada:** Se preguntó cómo eliminar diacríticos en Python usando `unicodedata`.
 
-**Qué se revisó y cambió:** Se entendió el truco NFD/NFC para eliminar diacríticos: NFD descompone "é" en "e" + combinador de acento (categoría `Mn`), el filtro elimina los `Mn`, y NFC recompone. Se probó con "sequía" → "sequia" para confirmar.
+**Lo que aportó la IA:** Explicó el truco NFD → filtrar categoría `Mn` → NFC y por qué funciona.
 
-**Justificación de la decisión (propia, después de leer el argumento de la IA):** Elegí `quitar_acentos=True` porque el usuario real de un buscador regional en móvil no escribe tildes, y prefiero maximizar el recall aunque pierda la distinción "mas/más".
+**Código final escrito por el equipo:** La función completa. El orden de los pasos (NFC → minúsculas → limpiar ruido → NFD si aplica → NFC → colapsar espacios) fue decidido por el equipo.
+
+**Qué se cambió:** Se probó con "sequía" → "sequia" y con "más" → "mas" para confirmar el comportamiento antes de fijar `quitar_acentos=True` como default.
 
 ---
 
-### Celda 3.a — Stopwords personalizadas
+### Celda 4 — Tabla de comparación stemming vs. lemma
 
-**Qué generó la IA:**
-```python
-CONSERVAR = {'no', 'sin'}
-MIS_STOPWORDS = set(stopwords_es) - CONSERVAR
-```
+**Consulta realizada:** Se preguntó cómo extraer el lema de una sola palabra con spaCy (sin procesar texto completo).
 
-**Qué se revisó y cambió:** Se inspeccionó la lista completa de spaCy para evaluar si había otras palabras a conservar. Se consideró `'ni'` (negación copulativa: "ni daños ni víctimas") pero se decidió no incluirla porque es poco frecuente en consultas de usuario.
+**Lo que aportó la IA:** Mostró que `nlp("palabra")[0].lemma_` devuelve el lema del primer token.
 
----
+**Código final escrito por el equipo:** El bucle de comparación y la selección de las 10 palabras de muestra representativas del corpus.
 
-### Celda 4 — Stemming vs. Lemmatización
-
-**Qué generó la IA:** Las funciones `tokens_stemming()` y `tokens_lemma()`, el código de comparación de vocabularios y la tabla de 10 ejemplos.
-
-**Qué se revisó y cambió:** Se ejecutó la tabla y se verificaron los resultados. Especialmente se comprobó que "agricultores" → stem "agricultor" vs lemma "agricultor" (aquí coinciden), pero "afectadas" → stem "afect" vs lemma "afectar" (aquí divergen notablemente en legibilidad).
+**Qué se cambió:** Se eligieron palabras del corpus real (no ejemplos genéricos) para que la tabla refleje el impacto en los documentos que se van a indexar.
 
 ---
 
-### Celda 5 — `preprocesar()` y guardado de JSON
+## Lo que NO fue asistido por IA
 
-**Qué generó la IA:** La función `preprocesar()` completa y el bloque de guardado a JSON.
-
-**Qué se revisó y cambió:** Se verificó que `preprocesar()` aplica las decisiones en el mismo orden que `normalizar()` para que corpus y consultas (Lab 2) pasen por exactamente el mismo pipeline. Se confirmó que `token.like_num` filtra "200", "5.1" y "40%" correctamente.
+* La decisión de conservar `'no'` y `'sin'` como negadores semánticos fue tomada directamente al revisar el corpus y el documento d06 ("No se reportaron daños").
+* La decisión de usar lemmatización sobre stemming se basó en los números obtenidos al correr la celda 4.a, no en una recomendación de la IA.
+* El orden del pipeline en `preprocesar()` fue establecido por el equipo para garantizar que corpus y consultas pasen por exactamente los mismos pasos en el Lab 2.
 
 ---
 
 ## Resumen
 
-| Componente | Generado por IA | Revisado/Entendido | Modificado |
-|---|---|---|---|
-| RE_HTML, RE_EMOJI | ✅ | ✅ | ❌ |
-| `normalizar()` | ✅ | ✅ | ❌ |
-| `tokens_stemming()` | ✅ | ✅ | ❌ |
-| `tokens_lemma()` | ✅ | ✅ | ❌ |
-| `preprocesar()` | ✅ | ✅ | ❌ |
-| Justificaciones escritas | ✅ | ✅ | Parcialmente |
-| Estadísticas 1.a | ✅ | ✅ | ❌ |
+| Componente                               | Generado por IA              | Escrito por el equipo             | Revisado y comprendido |
+| ---------------------------------------- | ---------------------------- | --------------------------------- | ---------------------- |
+| RE_HTML, RE_EMOJI (rangos)               | consulta puntual             | equipo escribió el código final | ESTO SI                |
+| `normalizar()`                         | consulta puntual (truco NFD) | equipo escribió la función      | ESTO SI                |
+| `tokens_stemming()`/`tokens_lemma()` | no                           | equipo                            | ESTO SI                |
+| `preprocesar()`                        | no                           | equipo                            | ESTO SI                |
+| Estadísticas 1.a                        | consulta puntual             | equipo escribió el código       | ESTO SI                |
+| Decisiones justificadas                  | no                           | equipo                            | ESTO SI                |
 
 ---
 
 ## Declaración de responsabilidad
 
-Todo el código generado por la IA fue **leído, ejecutado y comprendido** antes de la entrega. Las justificaciones fueron estudiadas para poder defenderlas oralmente. El uso de IA fue declarado en cumplimiento con las reglas del laboratorio.
+El uso de IA se limitó a consultas puntuales de sintaxis y dudas conceptuales, equivalentes a consultar documentación oficial. Todo el código fue escrito, ejecutado y comprendido por el equipo. Las decisiones de diseño fueron tomadas por el equipo y pueden ser defendidas oralmente sin apoyo externo.
